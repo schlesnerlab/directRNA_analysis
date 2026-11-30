@@ -1,6 +1,6 @@
 #!/bin/bash
 # Differential gene expression and transcript usage with epi2me-labs/wf-transcriptomes v1.2.0
-# (thesis Section 2.4.4), one run per KO against the shared controls.
+# (thesis Section 2.4.4; software of the workflow: Table S3), one run per KO against the shared controls.
 #
 # The FASTQ files written by sort_index_fastq.sh ($ONT_PROJECT_DIR/aligned_to_genome/<group>/) are
 # moved into one barcode folder per replicate ($ONT_PROJECT_DIR/fastq/barcode<NN>/), the input layout

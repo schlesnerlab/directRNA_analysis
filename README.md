@@ -114,6 +114,7 @@ bash scripts/submit_dorado.sh                    # dorado.sh per replicate (GPU)
 bash scripts/submit_sort_index_fastq.sh          # sort, index, FASTQ with modification tags
 bash scripts/submit_wf_transcriptome.sh          # moves the FASTQs to fastq/barcode<NN>/ and runs step 2
 bash scripts/submit_realign_sort_index_pileup.sh # genome alignment (minimap2), sorting, modkit pileup
+bash scripts/library_sizes.sh                    # read count per genome-aligned BAM
 ```
 
 **2. DGE and DTU** (Section 2.4.4)
@@ -159,7 +160,7 @@ modification rates) and `modification_gene_GLM.py` (gene-level beta-binomial GLM
 
 | Thesis | Script or notebook |
 |---|---|
-| Table 14 (library sizes) | `samtools view -c` of the genome-aligned BAMs |
+| Table 14 | `library_sizes.sh` |
 | Figure 15 | `exon_position_histogram.py` (input from `dexseq_downstream.ipynb`) |
 | Table 15 | `3bias_analysis.ipynb` |
 | Figure S4 | `make_3bias_score_plot.py` |
@@ -183,6 +184,8 @@ modification rates) and `modification_gene_GLM.py` (gene-level beta-binomial GLM
 | Figure 32 | `dml_A_histograms.py` |
 | Figure 33 | `m6a_dml_position_plot.py` |
 | Table 20 | `dml_qc_plots.py` (min. 10 reads), `dml_coverage_sensitivity_summary.py --min-cov 20` |
+| Table S3 | software of wf-transcriptomes v1.2.0 (`submit_wf_transcriptome.sh`) |
+| Table S5 | [`references/als_ftd_genes.txt`](references/als_ftd_genes.txt) |
 
 `dml_coverage_discreteness_plot.py` shows the relation between coverage and the DSS test statistic
 underlying the P-value distributions of Figure 30 and Figure S15.
