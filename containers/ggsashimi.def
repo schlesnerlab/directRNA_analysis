@@ -1,0 +1,5 @@
+Bootstrap: docker
+From: guigolab/ggsashimi
+
+%labels
+    Description "ggsashimi for the Sashimi plots (sashimi.sh)"

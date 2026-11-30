@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "directRNA_analysis: ONT direct RNA sequencing analysis of FMR1, FXR1 and FXR2 knockout cells"
+abstract: >-
+  Scripts and notebooks for Oxford Nanopore direct RNA sequencing of FMR1,
+  FXR1 and FXR2 knockout HAP1 cells: basecalling with RNA modification
+  calling, differential gene expression and transcript usage with and
+  without a 3'-bias covariate, exon usage, intron retention, and
+  transcriptome-wide, gene-level and locus-level RNA modification analyses.
+authors:
+  - family-names: Frank
+    given-names: Jonas
+license: MIT
+repository-code: "https://github.com/schlesnerlab/directRNA_analysis"
+keywords:
+  - nanopore
+  - direct RNA sequencing
+  - RNA modifications
+  - differential expression
+  - FMRP

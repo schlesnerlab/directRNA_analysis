@@ -1,0 +1,15 @@
+# Python / Jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Snakemake, Nextflow and SLURM run state
+.snakemake/
+.nextflow/
+.nextflow.log*
+work/
+job_output_*
+
+# Container images
+*.sif
+

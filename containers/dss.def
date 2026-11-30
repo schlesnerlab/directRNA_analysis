@@ -1,0 +1,5 @@
+Bootstrap: docker
+From: ontresearch/dss:latest
+
+%labels
+    Description "DSS 2.48.0 and bsseq 1.36.0 for the differential modification analysis (dss.R)"

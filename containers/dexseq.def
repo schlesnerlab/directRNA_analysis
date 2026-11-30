@@ -1,0 +1,32 @@
+Bootstrap: docker
+From: rocker/r-ver:4.3.0
+
+%labels
+    Description "R with the Bioconductor packages for the DEXSeq exon-usage analysis (dexseq_<KO>.R)"
+
+%post
+    apt-get update && apt-get install -y --no-install-recommends \
+        libcurl4-openssl-dev \
+        libssl-dev \
+        libxml2-dev \
+        libz-dev \
+        build-essential \
+        libncurses5-dev \
+        libbz2-dev \
+        liblzma-dev \
+        libpcre2-dev \
+        libreadline-dev \
+        wget \
+        git \
+        ca-certificates
+
+    Rscript -e 'if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")'
+    # Bioconductor 3.18: DEXSeq 1.48.0, GenomicFeatures 1.54.4, Rsamtools 2.18.0, GenomicAlignments 1.38.2
+    Rscript -e 'BiocManager::install(version = "3.18", ask = FALSE)'
+    Rscript -e 'BiocManager::install(c("DEXSeq", "GenomicFeatures", "Rsamtools", "GenomicAlignments"), update = FALSE, ask = FALSE)'
+
+%environment
+    export R_LIBS_USER=/usr/local/lib/R/site-library
+
+%runscript
+    exec R "$@"

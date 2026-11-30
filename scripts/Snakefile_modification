@@ -1,0 +1,192 @@
+import pandas as pd
+import glob
+import os
+import math
+from pathlib import Path
+
+#---------------------------------------------------------------------------
+# Modification analysis of the genome-aligned BAM files (thesis Section 2.4.6). Replicates are necessary.
+# The following steps are performed:
+#   1. modkit pileup: modification frequency at each position (per-call confidence threshold 0.9); result: bed file
+#   2. dss_filter_modification_beds.py: keep positions at which more than 50 % of the covering reads carry the
+#      canonical base of the modification and less than 30 % of the calls failed; result: bed file
+#   3. dss_prepare_input.py: 1-based positions, main chromosomes only, one bed file per modification and strand,
+#      positions with at least min_cov reads; result: bed files
+#   4. dss.R: differential modification analysis with DSS per modification, KO and strand; result: tsv files
+# The results are combined in dss_result_consolidation.ipynb.
+#
+# Usage (after source config.sh):
+#   snakemake -s scripts/Snakefile_modification --cores 10 --use-singularity
+#   snakemake -s scripts/Snakefile_modification --cores 10 --use-singularity --config min_cov=20
+#---------------------------------------------------------------------------
+
+
+#---------------------------------------------------------------------------
+# Set directories and file names
+project_dir = os.environ["ONT_PROJECT_DIR"]
+script_dir = workflow.basedir
+
+# Minimum number of reads for a position to be retained (10; 20 for the coverage sensitivity analysis)
+min_cov = int(config.get("min_cov", 10))
+
+# Directory with bam files; expected to contain barcode folders, which in turn contain the bam files
+bam_dir = os.path.join(project_dir, "aligned_to_genome_bams_w_mod")
+
+# Directory for the bed files of the modkit pileup
+bed_dir = os.path.join(project_dir, "dorado_modification", "modification_pileup_beds_with_threshold")
+
+# Directory pattern for the DSS preparation results
+dss_input_dir = os.path.join(project_dir, "final_output", "mod", f"dss_output_min_cov_{min_cov}", "bed_files")
+
+# Final output directories
+output_raw_data = os.path.join(project_dir, "final_output", "mod", f"dss_output_min_cov_{min_cov}", "dml_raw_data/")
+output_dir = os.path.join(project_dir, "final_output", "mod", f"dss_output_min_cov_{min_cov}/")
+
+
+# Modifications to be analyzed: a = m6A, 17596 = A-to-I (inosine), 17802 = pseudouridine, m = 5mC
+modification_to_be_analyzed = 'a,17596,17802,m'
+# The same modifications in a list and as a string of clear names
+modifications = ['m6A', 'Inosine', 'Pseudouridine', '5mC']
+modifications_str = 'm6A,Inosine,Pseudouridine,5mC'
+
+
+# Create barcode dict mapping to the samples
+# Initialize an empty dictionary to hold the mapping
+barcode_mapping = {}
+samples = []
+# Create a Path object for bam_dir
+bam_dir_path = Path(bam_dir)
+# Use glob to find all files matching the pattern '*/*_sorted.bam'. This pattern looks for any subdirectory under bam_dir and files ending with '_sorted.bam'
+bam_files = bam_dir_path.glob('*/*_sorted.bam')
+# Iterate over each matching file
+for bam_file in bam_files:
+    # Extract the barcode from the parent directory name
+    barcode = bam_file.parent.name  # This is the directory under bam_dir
+    # Extract the sample name from the filename
+    filename = bam_file.name  # e.g., 'sample1_sorted.bam'
+    # Check if the filename ends with '_sorted.bam' and extract the sample name
+    if filename.endswith('_sorted.bam'):
+        sample = filename[:-len('_sorted.bam')]
+    else:
+        # Skip files that do not match the expected pattern
+        continue
+    # Add the mapping to the dictionary
+    barcode_mapping[sample] = barcode
+    samples.append(sample)
+
+#---------------------------------------------------------------------------
+
+
+#---------------------------------------------------------------------------
+# Set thresholds
+# Confidence threshold for a modification call (modkit pileup --filter-threshold); calls below it count as failed
+conf_threshold = 0.9
+# Minimum share of the covering reads that carry the canonical base of the modification
+base_specific_min_cov_share = 0.5
+# Maximum share of failed calls at a position
+min_mod_call_share = 0.3
+#---------------------------------------------------------------------------
+
+
+
+#---------------------------------------------------------------------------
+# Create output directories
+os.makedirs(bed_dir, exist_ok=True)
+os.makedirs(dss_input_dir, exist_ok=True)
+os.makedirs(output_raw_data, exist_ok=True)
+#---------------------------------------------------------------------------
+
+
+
+
+
+localrules: all
+ruleorder: modkit_pileup > filter_bed > prepare_DSS_input > run_DSS
+
+rule all:
+    input:
+        dmls = expand(os.path.join(output_dir, "{modification}_{ko}_{plus_minus}.dml.tsv"), ko=['fmr1','fxr1','fxr2'], plus_minus=['plus','minus'], modification=modifications),
+        dmrs = expand(os.path.join(output_dir, "{modification}_{ko}_{plus_minus}.dmr.tsv"), ko=['fmr1','fxr1','fxr2'], plus_minus=['plus','minus'], modification=modifications),
+
+
+rule modkit_pileup:
+    input:
+        lambda wildcards: os.path.join(bam_dir, barcode_mapping[wildcards.sample], f"{wildcards.sample}_sorted.bam")
+    output:
+        os.path.join(bed_dir, "{sample}.bed")  
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 35000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 200 * attempt )
+    params:
+        filter_threshold = conf_threshold
+    shell:
+        """
+        modkit pileup {input} {output} --threads 8 --filter-threshold {params.filter_threshold}
+        """
+
+
+rule filter_bed:
+    input:
+        os.path.join(bed_dir, "{sample}.bed") 
+    output:
+        os.path.join(bed_dir, "{sample}_filtered.bed") 
+    threads: lambda wildcards, attempt: ( 1 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 64000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 100 * attempt )
+    params:
+        base_specific_min_cov_share = base_specific_min_cov_share,
+        min_mod_call_share = min_mod_call_share,
+        script_dir = script_dir
+    shell:
+        """
+        python {params.script_dir}/dss_filter_modification_beds.py {input} {output} {params.base_specific_min_cov_share} {params.min_mod_call_share}
+        """
+
+rule prepare_DSS_input:
+    input:
+        files = expand(os.path.join(bed_dir, "{sample}_filtered.bed"), sample=samples),
+        directory = bed_dir
+    output:
+        plus = expand(os.path.join(dss_input_dir + "_{modification}", "{sample}_plus.bed"), sample=samples, modification=modifications),
+        minus = expand(os.path.join(dss_input_dir + "_{modification}", "{sample}_minus.bed"), sample=samples, modification=modifications),
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 150000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 60 * attempt )
+    params:
+        min_cov = min_cov,
+        modification_to_be_analyzed = modification_to_be_analyzed,
+        dir_prefix = dss_input_dir,
+        script_dir = script_dir
+    shell:
+        """
+        python {params.script_dir}/dss_prepare_input.py {input.directory} {params.dir_prefix} {params.modification_to_be_analyzed} {params.min_cov}
+        """
+
+
+rule run_DSS:
+    input:
+        plus = expand(os.path.join(dss_input_dir + "_{modification}", "{sample}_plus.bed"), sample=samples, modification=modifications),
+        minus = expand(os.path.join(dss_input_dir + "_{modification}", "{sample}_minus.bed"), sample=samples, modification=modifications),
+        directory = dss_input_dir
+    output:
+        dmls = expand(os.path.join(output_dir, "{modification}_{ko}_{plus_minus}.dml.tsv"), ko=['fmr1','fxr1','fxr2'], plus_minus=['plus','minus'], modification=modifications),
+        dmrs = expand(os.path.join(output_dir, "{modification}_{ko}_{plus_minus}.dmr.tsv"), ko=['fmr1','fxr1','fxr2'], plus_minus=['plus','minus'], modification=modifications),
+    singularity:
+        os.environ["DSS_SIF"]
+    threads: lambda wildcards, attempt: ( 5 * attempt ),
+    resources: 
+        mem_mb = lambda wildcards, attempt: ( 120000 * attempt ),
+        runtime = lambda wildcards, attempt: ( 600 * attempt )
+    params:
+        output_dir = output_dir,
+        output_raw_data = output_raw_data,
+        modifications_str = modifications_str,
+        dss_input_dir = dss_input_dir,
+        script_dir = script_dir,
+    shell:
+        """
+        Rscript {params.script_dir}/dss.R {params.modifications_str} {params.dss_input_dir} {params.output_dir} {params.output_raw_data}
+        """
